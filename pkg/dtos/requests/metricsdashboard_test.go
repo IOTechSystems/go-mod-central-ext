@@ -72,7 +72,7 @@ func TestUpdateMetricsDashboardPanelRequest_NeedsAChange(t *testing.T) {
 	err := json.Unmarshal([]byte(`{"apiVersion":"v3"}`), &req)
 	require.Error(t, err)
 	assert.Equal(t, errors.KindContractInvalid, errors.Kind(err))
-	assert.Equal(t, "the update sets none of title, chartType, select, layout, valueMapping, rightAxisUnits and resourceLabels", err.Error())
+	assert.Equal(t, "the update sets none of title, chartType, select, layout, valueMapping, rightAxisUnits, resourceLabels and range", err.Error())
 
 	for _, body := range []string{
 		`{"apiVersion":"v3","title":"t"}`,
@@ -85,6 +85,9 @@ func TestUpdateMetricsDashboardPanelRequest_NeedsAChange(t *testing.T) {
 		`{"apiVersion":"v3","rightAxisUnits":[]}`,
 		`{"apiVersion":"v3","resourceLabels":{"Boiler-1":{"Temperature":"Boiler 1 water"}}}`,
 		`{"apiVersion":"v3","resourceLabels":{}}`,
+		`{"apiVersion":"v3","range":{"last":"24h"}}`,
+		`{"apiVersion":"v3","range":{"start":1000,"end":2000}}`,
+		`{"apiVersion":"v3","range":{}}`,
 	} {
 		assert.NoError(t, json.Unmarshal([]byte(body), &UpdateMetricsDashboardPanelRequest{}), body)
 	}
@@ -127,7 +130,7 @@ func TestUpdateMetricsDashboardPanelRequest_OldFieldsAreNoChange(t *testing.T) {
 	} {
 		err := json.Unmarshal([]byte(body), &UpdateMetricsDashboardPanelRequest{})
 		require.Error(t, err, body)
-		assert.Equal(t, "the update sets none of title, chartType, select, layout, valueMapping, rightAxisUnits and resourceLabels", err.Error(), body)
+		assert.Equal(t, "the update sets none of title, chartType, select, layout, valueMapping, rightAxisUnits, resourceLabels and range", err.Error(), body)
 	}
 }
 
@@ -358,5 +361,49 @@ func TestUpdateMetricsDashboardLayoutRequest_ReportsTheFirstPanelIdOffTheGrid(t 
 		err := json.Unmarshal([]byte(body), &UpdateMetricsDashboardLayoutRequest{})
 		require.Error(t, err)
 		assert.Equal(t, "panel a -> layout {X:10 Y:0 W:6 H:4} is outside the 12-column grid", err.Error())
+	}
+}
+
+func TestUpdateMetricsDashboardPanelRequest_RangeSetsAndClears(t *testing.T) {
+	var set UpdateMetricsDashboardPanelRequest
+	require.NoError(t, json.Unmarshal([]byte(`{"apiVersion":"v3","range":{"last":"24h"}}`), &set))
+	require.NotNil(t, set.Range)
+	assert.Equal(t, "24h", set.Range.Last)
+
+	var cleared UpdateMetricsDashboardPanelRequest
+	require.NoError(t, json.Unmarshal([]byte(`{"apiVersion":"v3","range":{}}`), &cleared))
+	require.NotNil(t, cleared.Range, "{} clears, it is not absent")
+	assert.Equal(t, dtos.MetricsDashboardRange{}, *cleared.Range)
+	out, err := json.Marshal(cleared)
+	require.NoError(t, err)
+	assert.Contains(t, string(out), `"range":{}`)
+
+	var untouched UpdateMetricsDashboardPanelRequest
+	require.NoError(t, json.Unmarshal([]byte(`{"apiVersion":"v3","title":"t"}`), &untouched))
+	assert.Nil(t, untouched.Range)
+	out, err = json.Marshal(untouched)
+	require.NoError(t, err)
+	assert.NotContains(t, string(out), `"range"`)
+}
+
+func TestUpdateMetricsDashboardPanelRequest_RangeTexts(t *testing.T) {
+	tests := []struct {
+		name, body, want string
+	}{
+		{"last not a choice", `{"apiVersion":"v3","range":{"last":"7d"}}`,
+			"range last 7d is not one of 5m, 15m, 30m, 1h, 2h, 3h, 6h, 12h, 24h, 2d"},
+		{"start without end beside a valid layout", `{"apiVersion":"v3","layout":{"x":0,"y":0,"w":6,"h":4},"range":{"start":1000}}`,
+			"range needs both start and end"},
+		{"start after end", `{"apiVersion":"v3","range":{"start":2000,"end":1000}}`, "range start must be before end"},
+		{"last and a window", `{"apiVersion":"v3","range":{"last":"1h","start":1000,"end":2000}}`,
+			"range needs either last or start and end"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := json.Unmarshal([]byte(tt.body), &UpdateMetricsDashboardPanelRequest{})
+			require.Error(t, err)
+			assert.Equal(t, errors.KindContractInvalid, errors.Kind(err))
+			assert.Equal(t, tt.want, err.Error())
+		})
 	}
 }

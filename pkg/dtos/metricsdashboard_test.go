@@ -400,3 +400,55 @@ func TestMetricsDashboardPanel_ResourceLabelsNotChecked(t *testing.T) {
 	p.ResourceLabels = map[string]map[string]string{"Unselected": {"Nothing": ""}, " ": {" ": " "}}
 	assert.NoError(t, p.Validate())
 }
+
+func TestMetricsDashboardPanel_StoredWithoutRange(t *testing.T) {
+	stored := `{"id":"a1","title":"Temps","chartType":"line","layout":{"x":0,"y":0,"w":6,"h":4},
+		"select":[{"deviceName":"Boiler-1","resourceName":"Temperature"}],"resourceLabels":{"Boiler-1":{"Temperature":"Water"}}}`
+	var p MetricsDashboardPanel
+	require.NoError(t, json.Unmarshal([]byte(stored), &p))
+	assert.Nil(t, p.Range)
+	b, err := json.Marshal(p)
+	require.NoError(t, err)
+	assert.NotContains(t, string(b), "range")
+	assert.JSONEq(t, stored, string(b))
+}
+
+func TestMetricsDashboardPanel_RangeJSON(t *testing.T) {
+	p := validMetricsDashboardPanel()
+	p.Range = &MetricsDashboardRange{Last: "24h"}
+	b, err := json.Marshal(p)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"title":"Temps","chartType":"line","layout":{"x":0,"y":0,"w":0,"h":0},
+		"select":[{"tag":"hs4:zone-air-temp"}],"range":{"last":"24h"}}`, string(b))
+}
+
+func TestMetricsDashboardPanelValidate_Range(t *testing.T) {
+	tests := []struct {
+		name string
+		r    *MetricsDashboardRange
+		want string
+	}{
+		{"absent", nil, ""},
+		{"zero follows the dashboard", &MetricsDashboardRange{}, ""},
+		{"a choice", &MetricsDashboardRange{Last: "24h"}, ""},
+		{"a window", &MetricsDashboardRange{Start: 1000, End: 2000}, ""},
+		{"last not a choice", &MetricsDashboardRange{Last: "7d"},
+			"panel Temps -> range last 7d is not one of 5m, 15m, 30m, 1h, 2h, 3h, 6h, 12h, 24h, 2d"},
+		{"start after end", &MetricsDashboardRange{Start: 2000, End: 1000}, "panel Temps -> range start must be before end"},
+		{"start without end", &MetricsDashboardRange{Start: 1000}, "panel Temps -> range needs both start and end"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := validMetricsDashboardPanel()
+			p.Range = tt.r
+			err := p.Validate()
+			if tt.want == "" {
+				assert.NoError(t, err)
+				return
+			}
+			require.Error(t, err)
+			assert.Equal(t, errors.KindContractInvalid, errors.Kind(err))
+			assert.Equal(t, tt.want, err.Error())
+		})
+	}
+}
