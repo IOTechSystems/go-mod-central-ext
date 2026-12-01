@@ -125,6 +125,7 @@ func (a *AddMetricsDashboardPanelRequest) UnmarshalJSON(b []byte) error {
 // UpdateMetricsDashboardPanelRequest defines the Request Content for PATCH MetricsDashboardPanel; only the fields set are
 // changed, and a set Select replaces the panel's whole list. Validate checks each field set on its own. A set
 // ValueMapping, RightAxisUnits or ResourceLabels replaces the panel's whole value, {} and [] clearing it; none is checked.
+// A set Range is checked as the dashboard's range, and {} makes the panel follow its dashboard's range again.
 type UpdateMetricsDashboardPanelRequest struct {
 	dtoCommon.BaseRequest `json:",inline"`
 	Title                 *string                          `json:"title,omitempty"`
@@ -134,6 +135,7 @@ type UpdateMetricsDashboardPanelRequest struct {
 	ValueMapping          *map[string]map[string]string    `json:"valueMapping,omitempty"`
 	RightAxisUnits        *[]string                        `json:"rightAxisUnits,omitempty"`
 	ResourceLabels        *map[string]map[string]string    `json:"resourceLabels,omitempty"`
+	Range                 *dtos.MetricsDashboardRange      `json:"range,omitempty"`
 }
 
 // Validate satisfies the Validator interface
@@ -142,9 +144,9 @@ func (u *UpdateMetricsDashboardPanelRequest) Validate() error {
 		return err
 	}
 	if u.Title == nil && u.ChartType == nil && u.Select == nil && u.Layout == nil && u.ValueMapping == nil && u.RightAxisUnits == nil &&
-		u.ResourceLabels == nil {
+		u.ResourceLabels == nil && u.Range == nil {
 		return errors.NewCommonEdgeX(errors.KindContractInvalid,
-			"the update sets none of title, chartType, select, layout, valueMapping, rightAxisUnits and resourceLabels", nil)
+			"the update sets none of title, chartType, select, layout, valueMapping, rightAxisUnits, resourceLabels and range", nil)
 	}
 	if u.Title != nil && strings.TrimSpace(*u.Title) == "" {
 		return errors.NewCommonEdgeX(errors.KindContractInvalid, "panel title is required", nil)
@@ -158,7 +160,12 @@ func (u *UpdateMetricsDashboardPanelRequest) Validate() error {
 		}
 	}
 	if u.Layout != nil {
-		return u.Layout.Validate()
+		if err := u.Layout.Validate(); err != nil {
+			return err
+		}
+	}
+	if u.Range != nil && *u.Range != (dtos.MetricsDashboardRange{}) {
+		return u.Range.Validate()
 	}
 	return nil
 }
@@ -174,6 +181,7 @@ func (u *UpdateMetricsDashboardPanelRequest) UnmarshalJSON(b []byte) error {
 		ValueMapping   *map[string]map[string]string
 		RightAxisUnits *[]string
 		ResourceLabels *map[string]map[string]string
+		Range          *dtos.MetricsDashboardRange
 	}
 	if err := json.Unmarshal(b, &alias); err != nil {
 		return errors.NewCommonEdgeX(errors.KindContractInvalid, "Failed to unmarshal request body as JSON.", err)

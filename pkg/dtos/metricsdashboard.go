@@ -52,6 +52,8 @@ type MetricsDashboardPanel struct {
 	// <deviceName> / <resourceName>. Data Dashboard's field of the same name is keyed by resource only, since its
 	// panels hold one device. It is not checked: a name for a series the panel does not select matches nothing.
 	ResourceLabels map[string]map[string]string `json:"resourceLabels,omitempty"`
+	// Range is the panel's own time range, checked as the dashboard's; absent or zero, the panel follows its dashboard's.
+	Range *MetricsDashboardRange `json:"range,omitempty"`
 }
 
 // MetricsDashboardSelector is one entry of a panel's select; a panel charts every point its selectors pick.
@@ -200,6 +202,11 @@ func (p *MetricsDashboardPanel) Validate() error {
 	}
 	if err := p.Layout.Validate(); err != nil {
 		return errors.NewCommonEdgeX(errors.KindContractInvalid, fmt.Sprintf("panel %s", p.Title), err)
+	}
+	if p.Range != nil && *p.Range != (MetricsDashboardRange{}) {
+		if err := p.Range.Validate(); err != nil {
+			return errors.NewCommonEdgeX(errors.KindContractInvalid, fmt.Sprintf("panel %s", p.Title), err)
+		}
 	}
 	return nil
 }
