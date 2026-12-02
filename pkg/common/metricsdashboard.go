@@ -13,8 +13,8 @@ type MetricsDashboardLastChoice struct {
 	Duration time.Duration
 }
 
-// MetricsDashboardLastChoices lists the menu's common relative ranges, in the order the Data Dashboard offers them. They
-// are not the only valid values: see MetricsDashboardLastDuration.
+// MetricsDashboardLastChoices lists the menu's common relative ranges, shortest first. They are not the only valid
+// values: see MetricsDashboardLastDuration.
 var MetricsDashboardLastChoices = []MetricsDashboardLastChoice{
 	{"5m", 5 * time.Minute},
 	{"15m", 15 * time.Minute},
