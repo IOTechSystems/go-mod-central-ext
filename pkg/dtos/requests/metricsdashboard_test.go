@@ -147,7 +147,7 @@ func TestMetricsDashboardRequests_CheckTheFieldsSent(t *testing.T) {
 	refused := map[string][]string{
 		"add dashboard": {
 			`{"apiVersion":"v3","dashboard":{"name":" "}}`,
-			`{"apiVersion":"v3","dashboard":{"name":"d","range":{"last":"7d"}}}`,
+			`{"apiVersion":"v3","dashboard":{"name":"d","range":{"last":"90x"}}}`,
 			`{"apiVersion":"v3","dashboard":{"name":"d","range":{"end":1000}}}`,
 			`{"apiVersion":"v3","dashboard":{"name":"d","panels":[{"title":"t","chartType":"line","select":[]}]}}`,
 			`{"apiVersion":"v3","dashboard":{"name":"d","panels":[{"title":"t","chartType":"line","tags":["hs4:t"]}]}}`,
@@ -156,7 +156,7 @@ func TestMetricsDashboardRequests_CheckTheFieldsSent(t *testing.T) {
 		"update dashboard": {
 			`{"apiVersion":"v3","name":""}`,
 			`{"apiVersion":"v3","range":{}}`,
-			`{"apiVersion":"v3","range":{"last":"7d"}}`,
+			`{"apiVersion":"v3","range":{"last":"90x"}}`,
 			`{"apiVersion":"v3","range":{"start":1000}}`,
 			`{"apiVersion":"v3","range":{"start":2000,"end":1000}}`,
 		},
@@ -390,8 +390,8 @@ func TestUpdateMetricsDashboardPanelRequest_RangeTexts(t *testing.T) {
 	tests := []struct {
 		name, body, want string
 	}{
-		{"last not a choice", `{"apiVersion":"v3","range":{"last":"7d"}}`,
-			"range last 7d is not one of 5m, 15m, 30m, 1h, 2h, 3h, 6h, 12h, 24h, 2d"},
+		{"last malformed", `{"apiVersion":"v3","range":{"last":"90x"}}`,
+			"range last 90x is not a whole number of s, m, h or d, such as 5m or 7d"},
 		{"start without end beside a valid layout", `{"apiVersion":"v3","layout":{"x":0,"y":0,"w":6,"h":4},"range":{"start":1000}}`,
 			"range needs both start and end"},
 		{"start after end", `{"apiVersion":"v3","range":{"start":2000,"end":1000}}`, "range start must be before end"},

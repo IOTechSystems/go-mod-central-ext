@@ -5,6 +5,7 @@ package dtos
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/IOTechSystems/go-mod-central-ext/v4/pkg/common"
 
@@ -26,7 +27,8 @@ type MetricsDashboard struct {
 	Modified    int64                   `json:"modified,omitempty"`
 }
 
-// MetricsDashboardRange is either a relative range (Last, one of common.MetricsDashboardLastChoices) or a fixed range of epoch ms
+// MetricsDashboardRange is either a relative range (Last, a whole number of s, m, h or d such as 5m or 7d) or a fixed
+// range of epoch ms
 type MetricsDashboardRange struct {
 	Last  string `json:"last,omitempty"`
 	Start int64  `json:"start,omitempty"`
@@ -163,7 +165,7 @@ func (d *MetricsDashboard) Validate() error {
 	return nil
 }
 
-// Validate checks the range on its own: either a choice of common.MetricsDashboardLastChoices or start before end
+// Validate checks the range on its own: either a last that common.MetricsDashboardLastDuration reads or start before end
 func (r MetricsDashboardRange) Validate() error {
 	hasLast := r.Last != ""
 	hasStart, hasEnd := r.Start != 0, r.End != 0
@@ -174,8 +176,11 @@ func (r MetricsDashboardRange) Validate() error {
 		return invalid("range needs either last or start and end")
 	}
 	if hasLast {
+		if _, _, ok := common.ParseMetricsDashboardLast(r.Last); !ok {
+			return invalid(fmt.Sprintf("range last %s is not a whole number of s, m, h or d, such as 5m or 7d", r.Last))
+		}
 		if _, ok := common.MetricsDashboardLastDuration(r.Last); !ok {
-			return invalid(fmt.Sprintf("range last %s is not one of %s", r.Last, metricsDashboardLastList()))
+			return invalid(fmt.Sprintf("range last %s is longer than %dh", r.Last, int64(common.MetricsDashboardLastMax/time.Hour)))
 		}
 		return nil
 	}
@@ -265,14 +270,6 @@ func (l MetricsDashboardLayout) Validate() error {
 		return invalid(fmt.Sprintf("layout %+v is outside the %d-column grid", l, MetricsDashboardGridColumns))
 	}
 	return nil
-}
-
-func metricsDashboardLastList() string {
-	lasts := make([]string, len(common.MetricsDashboardLastChoices))
-	for i, c := range common.MetricsDashboardLastChoices {
-		lasts[i] = c.Last
-	}
-	return strings.Join(lasts, ", ")
 }
 
 func invalid(msg string) error {
