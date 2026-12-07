@@ -3,7 +3,7 @@ module github.com/IOTechSystems/go-mod-central-ext/v4
 go 1.27
 
 require (
-	github.com/edgexfoundry/go-mod-core-contracts/v4 v4.1.0-dev.54
+	github.com/edgexfoundry/go-mod-core-contracts/v4 v4.1.0-dev.55
 	github.com/go-playground/validator/v10 v10.30.6
 	github.com/google/uuid v1.6.0
 	github.com/spf13/cast v1.10.0
