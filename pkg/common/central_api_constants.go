@@ -104,8 +104,6 @@ const (
 
 	ApiInternalAppSvcFileRoute                     = internalSvcPath + "/appSvcConf/file"
 	ApiInternalCommonConfigByFileRoute             = internalSvcPath + "/configuration/common/file"
-	ApiInternalDataCenterDashboardArchiveRoute     = internalSvcPath + "/datacenter/dashboard/archive"
-	ApiInternalDataCenterDashboardByFileRoute      = internalSvcPath + "/datacenter/dashboard/file"
 	ApiInternalResourceTagJobRoute                 = internalSvcPath + "/resourcetag/job"
 	ApiInternalDiscoveryDeviceServiceRoute         = ApiInternalDiscoveryDeviceServicePath + "/:" + edgexCommon.Name
 	ApiInternalProfileResourceTagRoute             = internalSvcPath + "/deviceprofile/resourcetag"

@@ -51,8 +51,7 @@ type MetricsDashboardPanel struct {
 	// without it, the chart splits its series by units on its own.
 	RightAxisUnits []string `json:"rightAxisUnits,omitempty"`
 	// ResourceLabels names series, as {<deviceName>: {<resourceName>: <name>}}; a series without a name shows
-	// <deviceName> / <resourceName>. Data Dashboard's field of the same name is keyed by resource only, since its
-	// panels hold one device. It is not checked: a name for a series the panel does not select matches nothing.
+	// <deviceName> / <resourceName>. It is not checked: a name for a series the panel does not select matches nothing.
 	ResourceLabels map[string]map[string]string `json:"resourceLabels,omitempty"`
 	// Range is the panel's own time range, checked as the dashboard's; absent or zero, the panel follows its dashboard's.
 	Range *MetricsDashboardRange `json:"range,omitempty"`
