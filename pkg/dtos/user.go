@@ -1,4 +1,4 @@
-// Copyright (C) 2024 IOTech Ltd
+// Copyright (C) 2024-2026 IOTech Ltd
 
 package dtos
 
@@ -14,7 +14,7 @@ type User struct {
 	DisplayName string   `json:"displayName"`
 	Password    string   `json:"password,omitempty" validate:"required,edgex-dto-none-empty-string,edgex-dto-password"`
 	Description string   `json:"description"`
-	Roles       []string `json:"roles,omitempty" validate:"unique"`
+	Roles       []string `json:"roles,omitempty" validate:"required,min=1,unique"`
 }
 
 type UpdateUser struct {
