@@ -1,4 +1,4 @@
-// Copyright (C) 2024 IOTech Ltd
+// Copyright (C) 2024-2026 IOTech Ltd
 
 package requests
 
@@ -20,11 +20,13 @@ var (
 	testUsername        = "bob"
 	testPassword        = "MyPassword@123"
 	testUserDescription = "A test user"
+	testUserRoles       = []string{"admin"}
 	testUserDTO         = dtos.User{
 		Id:          testUserId,
 		Name:        testUsername,
 		Password:    testPassword,
 		Description: testUserDescription,
+		Roles:       testUserRoles,
 	}
 	testAddUser = AddUserRequest{
 		BaseRequest: dtoCommon.BaseRequest{
@@ -59,6 +61,10 @@ func TestAddUserRequest_Validate(t *testing.T) {
 	invalidUserPassTooShort.User.Password = "Inv3&"
 	invalidUserRolesDup := testAddUser
 	invalidUserRolesDup.User.Roles = []string{"admin", "admin"}
+	invalidUserRolesEmpty := testAddUser
+	invalidUserRolesEmpty.User.Roles = nil
+	invalidUserRolesEmptySlice := testAddUser
+	invalidUserRolesEmptySlice.User.Roles = []string{}
 	tests := []struct {
 		name        string
 		User        AddUserRequest
@@ -69,6 +75,8 @@ func TestAddUserRequest_Validate(t *testing.T) {
 		{"invalid AddUserRequest, password not contains digit and special character", invalidUserPass, true},
 		{"invalid AddUserRequest, password is too short", invalidUserPassTooShort, true},
 		{"invalid AddUserRequest, there are duplicate roles", invalidUserRolesDup, true},
+		{"invalid AddUserRequest, roles are empty", invalidUserRolesEmpty, true},
+		{"invalid AddUserRequest, roles are empty slice", invalidUserRolesEmptySlice, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -122,6 +130,7 @@ func Test_AddUserReqToUserModels(t *testing.T) {
 			Name:        testUsername,
 			Password:    testPassword,
 			Description: testUserDescription,
+			Roles:       testUserRoles,
 		},
 	}
 	resultModels := AddUserReqToUserModels(requests)
