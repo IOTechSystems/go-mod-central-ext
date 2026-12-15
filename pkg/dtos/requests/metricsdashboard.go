@@ -94,10 +94,12 @@ func (u *UpdateMetricsDashboardRequest) UnmarshalJSON(b []byte) error {
 }
 
 // AddMetricsDashboardPanelRequest defines the Request Content for POST MetricsDashboardPanel; central-ui assigns the panel id.
-// Validate checks the panel on its own; rules across the dashboard are central-ui's, on the dashboard it stores.
+// Validate checks the panel on its own; rules across the dashboard are central-ui's, on the dashboard it stores. Each
+// layout value is optional: without W or H central-ui takes the chart type's, and without both X and Y it picks the
+// first free cell; it refuses X or Y alone.
 type AddMetricsDashboardPanelRequest struct {
 	dtoCommon.BaseRequest `json:",inline"`
-	Panel                 dtos.MetricsDashboardPanel `json:"panel"`
+	Panel                 dtos.MetricsDashboardPanelInput `json:"panel"`
 }
 
 // Validate satisfies the Validator interface
@@ -108,34 +110,35 @@ func (a *AddMetricsDashboardPanelRequest) Validate() error {
 	return a.Panel.Validate()
 }
 
-// UnmarshalJSON implements the Unmarshaler interface for the AddMetricsDashboardPanelRequest type and drops a supplied panel id
+// UnmarshalJSON implements the Unmarshaler interface for the AddMetricsDashboardPanelRequest type
 func (a *AddMetricsDashboardPanelRequest) UnmarshalJSON(b []byte) error {
 	var alias struct {
 		dtoCommon.BaseRequest
-		Panel dtos.MetricsDashboardPanel
+		Panel dtos.MetricsDashboardPanelInput
 	}
 	if err := json.Unmarshal(b, &alias); err != nil {
 		return errors.NewCommonEdgeX(errors.KindContractInvalid, "Failed to unmarshal request body as JSON.", err)
 	}
 	*a = AddMetricsDashboardPanelRequest(alias)
-	a.Panel.Id = ""
 	return a.Validate()
 }
 
 // UpdateMetricsDashboardPanelRequest defines the Request Content for PATCH MetricsDashboardPanel; only the fields set are
 // changed, and a set Select replaces the panel's whole list. Validate checks each field set on its own. A set
 // ValueMapping, RightAxisUnits or ResourceLabels replaces the panel's whole value, {} and [] clearing it; none is checked.
+// Each Layout value is optional too: one not sent keeps its stored value, except that X moves left to 12 - W when W is
+// sent without X and does not fit at the stored X. A Layout without values counts as not set.
 // A set Range is checked as the dashboard's range, and {} makes the panel follow its dashboard's range again.
 type UpdateMetricsDashboardPanelRequest struct {
 	dtoCommon.BaseRequest `json:",inline"`
-	Title                 *string                          `json:"title,omitempty"`
-	ChartType             *string                          `json:"chartType,omitempty"`
-	Select                *[]dtos.MetricsDashboardSelector `json:"select,omitempty"`
-	Layout                *dtos.MetricsDashboardLayout     `json:"layout,omitempty"`
-	ValueMapping          *map[string]map[string]string    `json:"valueMapping,omitempty"`
-	RightAxisUnits        *[]string                        `json:"rightAxisUnits,omitempty"`
-	ResourceLabels        *map[string]map[string]string    `json:"resourceLabels,omitempty"`
-	Range                 *dtos.MetricsDashboardRange      `json:"range,omitempty"`
+	Title                 *string                           `json:"title,omitempty"`
+	ChartType             *string                           `json:"chartType,omitempty"`
+	Select                *[]dtos.MetricsDashboardSelector  `json:"select,omitempty"`
+	Layout                *dtos.MetricsDashboardLayoutInput `json:"layout,omitempty"`
+	ValueMapping          *map[string]map[string]string     `json:"valueMapping,omitempty"`
+	RightAxisUnits        *[]string                         `json:"rightAxisUnits,omitempty"`
+	ResourceLabels        *map[string]map[string]string     `json:"resourceLabels,omitempty"`
+	Range                 *dtos.MetricsDashboardRange       `json:"range,omitempty"`
 }
 
 // Validate satisfies the Validator interface
@@ -143,7 +146,8 @@ func (u *UpdateMetricsDashboardPanelRequest) Validate() error {
 	if err := edgexCommon.Validate(u); err != nil {
 		return err
 	}
-	if u.Title == nil && u.ChartType == nil && u.Select == nil && u.Layout == nil && u.ValueMapping == nil && u.RightAxisUnits == nil &&
+	noLayout := u.Layout == nil || *u.Layout == (dtos.MetricsDashboardLayoutInput{})
+	if u.Title == nil && u.ChartType == nil && u.Select == nil && noLayout && u.ValueMapping == nil && u.RightAxisUnits == nil &&
 		u.ResourceLabels == nil && u.Range == nil {
 		return errors.NewCommonEdgeX(errors.KindContractInvalid,
 			"the update sets none of title, chartType, select, layout, valueMapping, rightAxisUnits, resourceLabels and range", nil)
@@ -177,7 +181,7 @@ func (u *UpdateMetricsDashboardPanelRequest) UnmarshalJSON(b []byte) error {
 		Title          *string
 		ChartType      *string
 		Select         *[]dtos.MetricsDashboardSelector
-		Layout         *dtos.MetricsDashboardLayout
+		Layout         *dtos.MetricsDashboardLayoutInput
 		ValueMapping   *map[string]map[string]string
 		RightAxisUnits *[]string
 		ResourceLabels *map[string]map[string]string
