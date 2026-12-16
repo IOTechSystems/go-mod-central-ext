@@ -138,9 +138,104 @@ func TestAddMetricsDashboardPanelRequest_DropsId(t *testing.T) {
 	var req AddMetricsDashboardPanelRequest
 	body := `{"apiVersion":"v3","panel":{"id":"mine","title":"t","chartType":"line","select":[{"tag":"hs4:t"}]}}`
 	require.NoError(t, json.Unmarshal([]byte(body), &req))
-	assert.Empty(t, req.Panel.Id)
 	tag := "hs4:t"
-	assert.Equal(t, dtos.MetricsDashboardPanel{Title: "t", ChartType: "line", Select: []dtos.MetricsDashboardSelector{{Tag: &tag}}}, req.Panel)
+	assert.Equal(t, dtos.MetricsDashboardPanelInput{Title: "t", ChartType: "line", Select: []dtos.MetricsDashboardSelector{{Tag: &tag}}}, req.Panel)
+	out, err := json.Marshal(req)
+	require.NoError(t, err)
+	assert.NotContains(t, string(out), "mine")
+}
+
+func panelLayoutDecoders(layout string) map[string]func() (*dtos.MetricsDashboardLayoutInput, []byte, error) {
+	return map[string]func() (*dtos.MetricsDashboardLayoutInput, []byte, error){
+		"add": func() (*dtos.MetricsDashboardLayoutInput, []byte, error) {
+			var req AddMetricsDashboardPanelRequest
+			err := json.Unmarshal([]byte(`{"apiVersion":"v3","panel":{"title":"t","chartType":"line","select":[{"tag":"hs4:t"}],"layout":`+layout+`}}`), &req)
+			out, _ := json.Marshal(req)
+			return req.Panel.Layout, out, err
+		},
+		"update": func() (*dtos.MetricsDashboardLayoutInput, []byte, error) {
+			var req UpdateMetricsDashboardPanelRequest
+			err := json.Unmarshal([]byte(`{"apiVersion":"v3","title":"t","layout":`+layout+`}`), &req)
+			out, _ := json.Marshal(req)
+			return req.Layout, out, err
+		},
+	}
+}
+
+func TestMetricsDashboardPanelRequests_LayoutValuesAreEachOptional(t *testing.T) {
+	zero, two, three, four, six, twelve := 0, 2, 3, 4, 6, 12
+	tests := []struct {
+		name, layout string
+		want         dtos.MetricsDashboardLayoutInput
+	}{
+		{"none", `{}`, dtos.MetricsDashboardLayoutInput{}},
+		{"all", `{"x":6,"y":0,"w":6,"h":4}`, dtos.MetricsDashboardLayoutInput{X: &six, Y: &zero, W: &six, H: &four}},
+		{"size only", `{"w":3,"h":2}`, dtos.MetricsDashboardLayoutInput{W: &three, H: &two}},
+		{"place only, x 0 sent", `{"x":0,"y":4}`, dtos.MetricsDashboardLayoutInput{X: &zero, Y: &four}},
+		{"x 0 only", `{"x":0}`, dtos.MetricsDashboardLayoutInput{X: &zero}},
+		{"y only", `{"y":4}`, dtos.MetricsDashboardLayoutInput{Y: &four}},
+		{"full width only", `{"w":12}`, dtos.MetricsDashboardLayoutInput{W: &twelve}},
+		{"all four 0", `{"x":0,"y":0,"w":0,"h":0}`, dtos.MetricsDashboardLayoutInput{X: &zero, Y: &zero, W: &zero, H: &zero}},
+	}
+	for _, tt := range tests {
+		for action, decode := range panelLayoutDecoders(tt.layout) {
+			t.Run(action+" "+tt.name, func(t *testing.T) {
+				got, encoded, err := decode()
+				require.NoError(t, err)
+				require.NotNil(t, got)
+				assert.Equal(t, tt.want, *got)
+				assert.Contains(t, string(encoded), `"layout":`+tt.layout, "encoding sends the values set and no other")
+			})
+		}
+	}
+}
+
+func TestMetricsDashboardPanelRequests_WithoutALayoutSendNone(t *testing.T) {
+	tag := "hs4:t"
+	for _, req := range []any{
+		AddMetricsDashboardPanelRequest{Panel: dtos.MetricsDashboardPanelInput{Title: "t", ChartType: "line", Select: []dtos.MetricsDashboardSelector{{Tag: &tag}}}},
+		UpdateMetricsDashboardPanelRequest{Title: &tag},
+	} {
+		out, err := json.Marshal(req)
+		require.NoError(t, err)
+		assert.NotContains(t, string(out), "layout")
+	}
+}
+
+func TestMetricsDashboardPanelRequests_RefuseALayoutValueOffTheGrid(t *testing.T) {
+	for _, layout := range []string{
+		`{"x":-1}`,
+		`{"x":12}`,
+		`{"y":-1}`,
+		`{"w":0}`,
+		`{"w":-1}`,
+		`{"w":13}`,
+		`{"h":0}`,
+		`{"h":-1}`,
+		`{"w":0,"h":0}`,
+		`{"x":0,"y":0,"w":0}`,
+		`{"x":0,"y":0,"w":0,"h":4}`,
+		`{"x":0,"y":0,"w":6,"h":0}`,
+		`{"x":0,"y":1,"w":0,"h":0}`,
+		`{"x":7,"w":6}`,
+		`{"x":10,"y":0,"w":6,"h":4}`,
+	} {
+		for action, decode := range panelLayoutDecoders(layout) {
+			t.Run(action+" "+layout, func(t *testing.T) {
+				_, _, err := decode()
+				require.Error(t, err)
+				assert.Equal(t, errors.KindContractInvalid, errors.Kind(err))
+				assert.Contains(t, err.Error(), "layout "+layout+" is outside the 12-column grid")
+			})
+		}
+	}
+}
+
+func TestUpdateMetricsDashboardPanelRequest_AnEmptyLayoutIsNoChange(t *testing.T) {
+	err := json.Unmarshal([]byte(`{"apiVersion":"v3","layout":{}}`), &UpdateMetricsDashboardPanelRequest{})
+	require.Error(t, err)
+	assert.Equal(t, errors.KindContractInvalid, errors.Kind(err))
+	assert.Equal(t, "the update sets none of title, chartType, select, layout, valueMapping, rightAxisUnits, resourceLabels and range", err.Error())
 }
 
 func TestMetricsDashboardRequests_CheckTheFieldsSent(t *testing.T) {
@@ -401,6 +496,28 @@ func TestUpdateMetricsDashboardPanelRequest_RangeTexts(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := json.Unmarshal([]byte(tt.body), &UpdateMetricsDashboardPanelRequest{})
+			require.Error(t, err)
+			assert.Equal(t, errors.KindContractInvalid, errors.Kind(err))
+			assert.Equal(t, tt.want, err.Error())
+		})
+	}
+}
+
+func TestAddMetricsDashboardPanelRequest_Texts(t *testing.T) {
+	tests := []struct {
+		name, panel, want string
+	}{
+		{"no title", `{"chartType":"line","select":[{"tag":"hs4:t"}]}`, "panel title is required"},
+		{"no chartType", `{"title":"T","select":[{"tag":"hs4:t"}]}`, "panel T needs a chartType"},
+		{"no select", `{"title":"T","chartType":"line"}`, "panel T needs at least one selector"},
+		{"bad selector", `{"title":"T","chartType":"line","select":[{"deviceName":"d"}]}`, "selector 1 of panel T needs a resourceName or a tag"},
+		{"bad range", `{"title":"T","chartType":"line","select":[{"tag":"hs4:t"}],"range":{"start":1000}}`, "panel T -> range needs both start and end"},
+		{"layout off the grid", `{"title":"T","chartType":"line","select":[{"tag":"hs4:t"}],"layout":{"w":13}}`,
+			`panel T -> layout {"w":13} is outside the 12-column grid`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := json.Unmarshal([]byte(`{"apiVersion":"v3","panel":`+tt.panel+`}`), &AddMetricsDashboardPanelRequest{})
 			require.Error(t, err)
 			assert.Equal(t, errors.KindContractInvalid, errors.Kind(err))
 			assert.Equal(t, tt.want, err.Error())

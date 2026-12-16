@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func ptr(s string) *string { return &s }
+func ptr[T any](v T) *T { return &v }
 
 func validMetricsDashboardPanel() MetricsDashboardPanel {
 	return MetricsDashboardPanel{Title: "Temps", ChartType: "line", Select: []MetricsDashboardSelector{{Tag: ptr("hs4:zone-air-temp")}}}
@@ -451,6 +451,47 @@ func TestMetricsDashboardPanelValidate_Range(t *testing.T) {
 			require.Error(t, err)
 			assert.Equal(t, errors.KindContractInvalid, errors.Kind(err))
 			assert.Equal(t, tt.want, err.Error())
+		})
+	}
+}
+
+func TestMetricsDashboardPanelInput_WithLayoutKeepsEveryValueSent(t *testing.T) {
+	in := MetricsDashboardPanelInput{
+		Title:          "Temps",
+		ChartType:      "stat",
+		Select:         []MetricsDashboardSelector{{Tag: ptr("hs4:t")}},
+		Layout:         &MetricsDashboardLayoutInput{W: ptr(3)},
+		ValueMapping:   map[string]map[string]string{"Run Status": {"0": "Stopped"}},
+		RightAxisUnits: []string{"%"},
+		ResourceLabels: map[string]map[string]string{"Boiler-1": {"Temperature": "Water"}},
+		Range:          &MetricsDashboardRange{Last: "24h"},
+	}
+	assert.Equal(t, MetricsDashboardPanel{
+		Title:          "Temps",
+		ChartType:      "stat",
+		Select:         []MetricsDashboardSelector{{Tag: ptr("hs4:t")}},
+		Layout:         MetricsDashboardLayout{X: 9, Y: 2, W: 3, H: 2},
+		ValueMapping:   map[string]map[string]string{"Run Status": {"0": "Stopped"}},
+		RightAxisUnits: []string{"%"},
+		ResourceLabels: map[string]map[string]string{"Boiler-1": {"Temperature": "Water"}},
+		Range:          &MetricsDashboardRange{Last: "24h"},
+	}, in.WithLayout(MetricsDashboardLayout{X: 9, Y: 2, W: 3, H: 2}))
+}
+
+func TestMetricsDashboardLayoutInput_AllZero(t *testing.T) {
+	tests := []struct {
+		name string
+		l    MetricsDashboardLayoutInput
+		want bool
+	}{
+		{"all four sent as 0", MetricsDashboardLayoutInput{X: ptr(0), Y: ptr(0), W: ptr(0), H: ptr(0)}, true},
+		{"nothing sent", MetricsDashboardLayoutInput{}, false},
+		{"only the place sent as 0", MetricsDashboardLayoutInput{X: ptr(0), Y: ptr(0)}, false},
+		{"one value not 0", MetricsDashboardLayoutInput{X: ptr(0), Y: ptr(0), W: ptr(0), H: ptr(4)}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.l.AllZero())
 		})
 	}
 }

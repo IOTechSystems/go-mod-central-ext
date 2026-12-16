@@ -3,7 +3,9 @@
 package dtos
 
 import (
+	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -83,6 +85,29 @@ type MetricsDashboardLayout struct {
 	Y int `json:"y"`
 	W int `json:"w"`
 	H int `json:"h"`
+}
+
+// MetricsDashboardPanelInput is the panel a caller asks central-ui to add, without an id, which central-ui assigns. Its
+// fields are MetricsDashboardPanel's, except that Layout may be absent or hold some of its values.
+type MetricsDashboardPanelInput struct {
+	Title          string                       `json:"title"`
+	ChartType      string                       `json:"chartType"`
+	Select         []MetricsDashboardSelector   `json:"select"`
+	Layout         *MetricsDashboardLayoutInput `json:"layout,omitempty"`
+	ValueMapping   map[string]map[string]string `json:"valueMapping,omitempty"`
+	RightAxisUnits []string                     `json:"rightAxisUnits,omitempty"`
+	ResourceLabels map[string]map[string]string `json:"resourceLabels,omitempty"`
+	Range          *MetricsDashboardRange       `json:"range,omitempty"`
+}
+
+// MetricsDashboardLayoutInput holds the layout values a caller sends for one panel. A nil value is not sent, which
+// differs from a sent 0: central-ui keeps the stored value on an update, and picks one on an add. All four sent as 0
+// ask central-ui to place the panel.
+type MetricsDashboardLayoutInput struct {
+	X *int `json:"x,omitempty"`
+	Y *int `json:"y,omitempty"`
+	W *int `json:"w,omitempty"`
+	H *int `json:"h,omitempty"`
 }
 
 // MetricsDashboardInfo is a dashboard in the list of dashboards
@@ -215,6 +240,35 @@ func (p *MetricsDashboardPanel) Validate() error {
 	return nil
 }
 
+// Validate checks the panel as MetricsDashboardPanel.Validate does, and the layout values sent on their own
+func (p MetricsDashboardPanelInput) Validate() error {
+	panel := p.WithLayout(MetricsDashboardLayout{})
+	if err := panel.Validate(); err != nil {
+		return err
+	}
+	if p.Layout == nil {
+		return nil
+	}
+	if err := p.Layout.Validate(); err != nil {
+		return errors.NewCommonEdgeX(errors.KindContractInvalid, fmt.Sprintf("panel %s", p.Title), err)
+	}
+	return nil
+}
+
+// WithLayout returns the panel to store: every value sent, at layout l, without an id
+func (p MetricsDashboardPanelInput) WithLayout(l MetricsDashboardLayout) MetricsDashboardPanel {
+	return MetricsDashboardPanel{
+		Title:          p.Title,
+		ChartType:      p.ChartType,
+		Select:         p.Select,
+		Layout:         l,
+		ValueMapping:   p.ValueMapping,
+		RightAxisUnits: p.RightAxisUnits,
+		ResourceLabels: p.ResourceLabels,
+		Range:          p.Range,
+	}
+}
+
 // ValidateMetricsDashboardSelect returns an error when the list is empty or a selector is not valid: a field set but
 // blank, neither resourceName nor tag, both deviceName and profileName, or a tag that is not <key>:<value> with a
 // non-blank key and value. Selectors are counted from 1 in the error.
@@ -269,6 +323,35 @@ func (l MetricsDashboardLayout) Validate() error {
 		return invalid(fmt.Sprintf("layout %+v is outside the %d-column grid", l, MetricsDashboardGridColumns))
 	}
 	return nil
+}
+
+// Validate checks each value sent and, when both are sent, that x + w fits the grid; whether they fit with the values
+// not sent is central-ui's to check, on the panel it stores. All four sent as 0 pass.
+func (l MetricsDashboardLayoutInput) Validate() error {
+	if l.AllZero() {
+		return nil
+	}
+	if !unsentOrWithin(l.X, 0, MetricsDashboardGridColumns-1) || !unsentOrWithin(l.Y, 0, math.MaxInt) ||
+		!unsentOrWithin(l.W, 1, MetricsDashboardGridColumns) || !unsentOrWithin(l.H, 1, math.MaxInt) ||
+		(l.X != nil && l.W != nil && *l.X > MetricsDashboardGridColumns-*l.W) {
+		sent, _ := json.Marshal(l)
+		return invalid(fmt.Sprintf("layout %s is outside the %d-column grid", sent, MetricsDashboardGridColumns))
+	}
+	return nil
+}
+
+// AllZero reports whether all four values are sent as 0, which asks central-ui to place the panel
+func (l MetricsDashboardLayoutInput) AllZero() bool {
+	for _, v := range []*int{l.X, l.Y, l.W, l.H} {
+		if v == nil || *v != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func unsentOrWithin(v *int, lo, hi int) bool {
+	return v == nil || (*v >= lo && *v <= hi)
 }
 
 func invalid(msg string) error {
